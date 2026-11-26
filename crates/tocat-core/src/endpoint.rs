@@ -22,6 +22,8 @@
 //! Without a holder the master reports the pair as hung up, and the relay ends
 //! before a peer has had a chance to open the device.
 //!
+//! * `descriptor` is `read` and `write` on a bare file descriptor, for the
+//!   schemes with no socket type of their own.
 //! * `stream` is what an open endpoint hands back.
 //! * `parse` is the CLI grammar shared by every scheme.
 //! * `sys` is the system plumbing more than one transport needs.
@@ -48,8 +50,11 @@
 //! only at the ends.
 
 mod chan;
+mod chardev;
 mod datagram;
+mod descriptor;
 mod exec;
+mod fd;
 mod file;
 mod layer;
 mod parse;
@@ -73,8 +78,11 @@ use serde::{Deserialize, Serialize};
 
 pub use self::{
     chan::{Chan, Channel, DEFAULT_CAPACITY, Message, register, unregister},
+    chardev::Chardev,
     datagram::Demux,
+    descriptor::Access,
     exec::{Exec, System},
+    fd::Fd,
     file::File,
     layer::{
         Cipher, ClientAuth, Handshake, Hash, KeyFormat, LayerSpec, Noise, Proxy, Socks, Static,
@@ -229,7 +237,7 @@ impl EndpointSpec {
         let mut carries = self.transport.is_datagram();
 
         for layer in &self.layers {
-            layer.check(carries, self.transport.is_listen())?;
+            layer.check(carries, self.transport.answers_handshake())?;
             carries = layer.is_datagram(carries);
         }
 
@@ -246,22 +254,23 @@ impl EndpointSpec {
 
     /// Put each layer around an open connection, bottom first.
     ///
-    /// A listening endpoint layers what it accepted, so the side is decided by
-    /// the transport rather than passed in: `tls-listen:` accepts a handshake
-    /// where `tls:` starts one.
+    /// The side is decided by the transport rather than passed in:
+    /// `tls-listen:` accepts a handshake where `tls:` starts one, and an `fd:`
+    /// handed an accepted connection accepts one too. See
+    /// [`Transport::answers_handshake`].
     pub(crate) async fn wrap(&self, stream: EndpointStream) -> anyhow::Result<EndpointStream> {
         if self.layers.is_empty() {
             return Ok(stream);
         }
 
         // Threaded rather than fixed: a proxy changes who the layers above it
-        // are talking to, and a certificate checked against the proxy instead of the
-        // target would pass while proving nothing.
+        // are talking to, and a certificate checked against the proxy instead
+        // of the target would pass while proving nothing.
         let mut host = self.transport.host().unwrap_or_default().to_owned();
         let mut stream = stream;
 
         for layer in &self.layers {
-            stream = if self.transport.is_listen() {
+            stream = if self.transport.answers_handshake() {
                 layer.wrap_server(stream).await?
             } else {
                 layer.wrap_client(stream, &host).await?
@@ -484,12 +493,21 @@ pub enum Transport {
     File(File),
     Exec(Exec),
     System(System),
+    #[serde(alias = "FD", alias = "descriptor", alias = "DESCRIPTOR")]
+    Fd(Fd),
     #[serde(alias = "PTY")]
     Pty(Pty),
     #[serde(alias = "PTY-EXEC", alias = "ptyexec", alias = "PTYEXEC")]
     PtyExec(PtyExec),
     #[serde(alias = "TTY", alias = "serial", alias = "SERIAL")]
     Tty(Tty),
+    #[serde(
+        alias = "CHARDEV",
+        alias = "char-device",
+        alias = "CHAR-DEVICE",
+        alias = "character-device"
+    )]
+    Chardev(Chardev),
     #[serde(
         alias = "UDP",
         alias = "udp-connect",
@@ -507,6 +525,21 @@ pub enum Transport {
 }
 
 impl Transport {
+    /// True where a layer over this transport answers a handshake rather than
+    /// starting one.
+    ///
+    /// Almost always the same question as [`is_listen`](Self::is_listen), and
+    /// separate because of the one case where it is not: an `fd:` marked
+    /// `accepted` is a connection somebody else accepted, so tocat is the
+    /// server on a descriptor it never listened on. Answering this with
+    /// `is_listen` would mean claiming an accept loop that does not exist.
+    pub(in crate::endpoint) fn answers_handshake(&self) -> bool {
+        match self {
+            Self::Fd(e) => e.answers_handshake(),
+            other => other.is_listen(),
+        }
+    }
+
     pub fn is_listen(&self) -> bool {
         matches!(
             self,
@@ -524,17 +557,24 @@ impl Transport {
     /// Seqpacket is connection oriented and still belongs here: what decides
     /// this is whether boundaries are data, not whether there is an accept.
     pub fn is_datagram(&self) -> bool {
-        matches!(
-            self,
+        match self {
             Self::Udp(_)
-                | Self::UdpListen(_)
-                | Self::UnixSeqpacket(_)
-                | Self::UnixSeqpacketListen(_)
-                | Self::UnixDgram(_)
-                | Self::UnixDgramListen(_)
-                | Self::Tun(_)
-                | Self::Tap(_)
-        )
+            | Self::UdpListen(_)
+            | Self::UnixSeqpacket(_)
+            | Self::UnixSeqpacketListen(_)
+            | Self::UnixDgram(_)
+            | Self::UnixDgramListen(_)
+            | Self::Tun(_)
+            | Self::Tap(_) => true,
+            // The two schemes whose answer is a field rather than a variant.
+            // Neither a device node nor a descriptor number says whether a
+            // read is a message, so both are told and report what they were
+            // told; `fd:` also checks the claim against the socket type when
+            // it opens.
+            Self::Chardev(e) => e.is_datagram(),
+            Self::Fd(e) => e.is_datagram(),
+            _ => false,
+        }
     }
 
     pub fn is_fork(&self) -> bool {
@@ -567,6 +607,8 @@ impl Transport {
             Self::Pty(e) => e.label(),
             Self::PtyExec(e) => e.label(),
             Self::Tty(e) => e.label(),
+            Self::Chardev(e) => e.label(),
+            Self::Fd(e) => e.label(),
             Self::Tun(e) => e.label(),
             Self::Tap(e) => e.label(),
             Self::Udp(e) => e.label(),
@@ -680,6 +722,12 @@ impl Transport {
             Self::Pty(e) => e.connect().await,
             Self::PtyExec(e) => e.connect().await,
             Self::Tty(e) => e.connect().await,
+            // Half-duplex by role where it was opened one way, so the role has
+            // to reach the open.
+            Self::Chardev(e) => e.connect(dir).await,
+            // Needs the role for the same reason, and the copy buffer because
+            // an inherited pipe is resized to it as `stdio:` is.
+            Self::Fd(e) => e.connect(dir, buffer).await,
             // Needs the copy buffer to open: the inteface mtu is checked
             // against it, because a packet longer than the buffer is truncated
             // rather than split.

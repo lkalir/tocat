@@ -1148,7 +1148,8 @@ mod tests {
     #[test]
     fn key_rules_match_the_specification() {
         // pattern, initiator has a key, responder has a key,
-        // initiator needs the peer's up front, responder needs the peer's up front
+        // initiator needs the peer's up front, responder needs the peer's up
+        // front
         let table = [
             ("nn", false, false, false, false),
             ("nk", false, true, true, false),

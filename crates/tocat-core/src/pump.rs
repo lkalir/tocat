@@ -98,8 +98,9 @@ pub async fn pump(
     let mut segments = chain.into_segments();
 
     match segments.len() {
-        // Datagrams cannot take the byte-stream shortcut: a coalescing copy would merge two
-        // messages into one send. An empty pipeline preserves the one-in-one-out mapping instead
+        // Datagrams cannot take the byte-stream shortcut: a coalescing copy
+        // would merge two messages into one send. An empty pipeline preserves
+        // the one-in-one-out mapping instead
         0 if matches!(reader, ReadHalf::Stream(_)) && matches!(writer, WriteHalf::Stream(_)) => {
             copy_direct(reader, writer, buffer, shutdown).await
         }

@@ -144,7 +144,8 @@ impl EffectSink for Effects {
                 }
                 buf.extend_from_slice(bytes);
             }
-            // Cannot fail the plugin call from here; surfaced on the next apply.
+            // Cannot fail the plugin call from here; surfaced on the next
+            // apply.
             None => self.unknown = Some(channel),
         }
     }
@@ -237,7 +238,8 @@ impl Channels {
         self.sinks.len()
     }
 
-    // Unused, but `len` without `is_empty` trips `clippy::len_without_is_empty`.
+    // Unused, but `len` without `is_empty` trips
+    // `clippy::len_without_is_empty`.
     #[must_use]
     #[allow(unused)]
     pub fn is_empty(&self) -> bool {

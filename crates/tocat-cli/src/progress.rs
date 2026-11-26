@@ -425,8 +425,8 @@ fn hms(duration: Duration) -> String {
 fn terminal_width() -> usize {
     match rustix::termios::tcgetwinsize(std::io::stderr()) {
         Ok(size) if size.ws_col > 0 => usize::from(size.ws_col),
-        // Not a terminal, or a terminal that will not say how wide it is: 80 is the conventional
-        // answer and the line degrades to it cleanly
+        // Not a terminal, or a terminal that will not say how wide it is: 80 is
+        // the conventional answer and the line degrades to it cleanly
         _ => FALLBACK_WIDTH,
     }
 }

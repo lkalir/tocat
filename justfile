@@ -8,6 +8,7 @@ test:
 
 fmt:
     cargo-nightly fmt
+    dprint fmt
 
 clippy:
     cargo-nightly clippy --workspace --all-targets --all-features

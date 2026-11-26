@@ -239,9 +239,9 @@ async fn a_stage_keeps_its_state_across_a_reconnect() {
             "the stage lost what it was holding when the connection broke",
         );
 
-        // The bytes are the assertion. Whether the run then ends on its own depends on
-        // the far side closing its second connection, which is a different question and
-        // one the clean close case already answers.
+        // The bytes are the assertion. Whether the run then ends on its own
+        // depends on the far side closing its second connection, which is a
+        // different question and one the clean close case already answers.
         trigger.drain();
         relay.await.expect("relay task").expect("relay run");
     })

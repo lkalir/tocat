@@ -561,8 +561,8 @@ mod tests {
             i.up.unwrap_or(i.ipv4.is_some() || i.ipv6.is_some())
         }
 
-        // The spellings `Opt::flag` accepts, and no others: it is `parse::<bool>`,
-        // so `up=no` is a parse error rather than a false.
+        // The spellings `Opt::flag` accepts, and no others: it is
+        // `parse::<bool>`, so `up=no` is a parse error rather than a false.
         assert!("tun:t0,up=true".parse::<EndpointSpec>().is_ok());
         assert!("tun:t0,up=false".parse::<EndpointSpec>().is_ok());
         assert!("tun:t0,up=no".parse::<EndpointSpec>().is_err());

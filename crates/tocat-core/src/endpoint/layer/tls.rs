@@ -149,9 +149,9 @@ impl Tls {
             bail!("tls needs a byte stream underneath it; DTLS is not supported");
         }
 
-        // Wrong-side options are refused rather than ignored. Accepting one that does
-        // nothing is how a relay ends up looking configured and behaving
-        // otherwise.
+        // Wrong-side options are refused rather than ignored. Accepting one
+        // that does nothing is how a relay ends up looking configured and
+        // behaving otherwise.
         if listening {
             if self.cert.is_none() || self.keyfile.is_none() {
                 bail!("tls-listen needs cert= and keyfile=");
@@ -168,8 +168,9 @@ impl Tls {
             }
 
             match (self.client_auth, self.cafile.is_some()) {
-                // Who may issue a client certificate has no default worth guessing: the platform
-                // store would trust every public authority to vouce for anyone who connects.
+                // Who may issue a client certificate has no default worth
+                // guessing: the platform store would trust every public
+                // authority to vouce for anyone who connects.
                 (ClientAuth::Required | ClientAuth::Optional, false) => {
                     bail!("client-auth needs cafile= naming who may issue client certificates");
                 }
@@ -256,17 +257,17 @@ impl Tls {
             .with_safe_default_protocol_versions()
             .context("no protocol versions available")?;
 
-        // The verifier first and the identity second, because the two are independent:
-        // pairing every verification mode with every identity by hand would be
-        // six branches, saying the same thing twice.
+        // The verifier first and the identity second, because the two are
+        // independent: pairing every verification mode with every identity by
+        // hand would be six branches, saying the same thing twice.
         let builder = match (&self.pin, &self.verify) {
             (Some(pin), _) => builder
                 .dangerous()
                 .with_custom_certificate_verifier(Arc::new(Pinned::new(pin, provider.clone())?)),
 
-            // The verifier first and the identity second, because the two are independent: pairing
-            // every verification mode with every identity by hand would be six
-            // branches, saying the same thing twice.
+            // The verifier first and the identity second, because the two are
+            // independent: pairing every verification mode with every identity
+            // by hand would be six branches, saying the same thing twice.
             (None, Verify::None) => {
                 warn!(
                     "certificate verification is off for this endpoint: the connection is \

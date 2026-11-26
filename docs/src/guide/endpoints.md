@@ -37,6 +37,8 @@ removed for schemes and option keys. Values remain untouched.
 | [`pty`](endpoints/pty.md)                              |                              | bytes     | duplex  |
 | [`pty-exec`](endpoints/pty.md)                         |                              | bytes     | duplex  |
 | [`tty`](endpoints/tty.md)                              | `serial`                     | bytes     | duplex  |
+| [`chardev`](endpoints/chardev.md)                      | `char-device`                | either    | either  |
+| [`fd`](endpoints/fd.md)                                | `descriptor`                 | either    | either  |
 | [`stdio`](endpoints/stdio.md)                          | `-`                          | bytes     | duplex  |
 
 Two properties in that table decide how the rest of tocat behaves around an
@@ -54,6 +56,12 @@ direction does not exist rather than because it finished: a direction with no
 half to read is skipped outright, so nothing is left waiting on the peer. A
 duplex endpoint has no such exit, which is why `file:` opens by role even where
 the path underneath it could be opened both ways.
+
+[`chardev`](endpoints/chardev.md) and [`fd`](endpoints/fd.md) are the two
+schemes whose row is decided by something other than the scheme. `messages`
+makes either of them carry messages; `chardev`'s `access=` and the access mode
+of an inherited descriptor decide whether either is one way. Everything else in
+the table is fixed.
 
 **Bytes or datagrams.** A byte endpoint carries a stream, and a chunk is an
 arbitrary slice of it. A datagram endpoint carries messages, and the boundaries
@@ -228,6 +236,6 @@ show the command line.
 
 Default labels are `tcp://addr`, `udp://addr`, `unix://path`,
 `unix-seqpacket://path`, `unix-dgram://path`, `pipe://path`, `file://path`,
-`EXEC(argv)`, `SYSTEM(command)` and `STDIO`. Under `fork` the accepted peer is
-appended to the listening side's label, so a dump or a log line says which
-connection it belongs to.
+`chardev://path`, `fd://N`, `EXEC(argv)`, `SYSTEM(command)` and `STDIO`. Under
+`fork` the accepted peer is appended to the listening side's label, so a dump or
+a log line says which connection it belongs to.

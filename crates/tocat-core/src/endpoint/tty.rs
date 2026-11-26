@@ -19,6 +19,10 @@
 //! raw mode has to be put back on the way out, which is what
 //! [`Restore`] does and what nothing in `file:` has a place for.
 //!
+//! The descriptor itself is read and written by
+//! [`descriptor::Stream`](super::descriptor::Stream), which every scheme
+//! backed by a bare descriptor shares.
+//!
 //! # This is where a device's line settings live
 //!
 //! A `/dev/ttyUSB0` at the wrong speed reads as noise rather than as an error,
@@ -42,16 +46,13 @@ use rustix::{
 };
 use serde::{Deserialize, Serialize};
 use tocat_api::normalize;
-use tokio::io::unix::AsyncFd;
 use tracing::{debug, warn};
 
 use crate::endpoint::{
-    Connection, EndpointStream,
+    Connection, EndpointStream, descriptor,
     parse::{Opt, ParseEndpointError},
     pty::{Terminal, WinSize},
 };
-
-mod stream;
 
 /// Software flow control, the `ixon`/`ixoff` pair as one option.
 #[derive(Debug, Copy, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -384,9 +385,10 @@ impl Tty {
 
         self.terminal().resize(&fd)?;
 
-        let stream = AsyncFd::new(fd).context("registering the terminal with the reactor")?;
+        let stream =
+            descriptor::Stream::new(fd).context("registering the terminal with the reactor")?;
 
-        Ok(EndpointStream::Duplex(Box::new(stream::Stream(stream)))
+        Ok(EndpointStream::Duplex(Box::new(stream))
             .into_connection()
             .with_keepalive(restore))
     }

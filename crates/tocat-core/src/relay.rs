@@ -523,8 +523,8 @@ impl Relay {
     ) -> anyhow::Result<()> {
         let buffer = self.buffer;
 
-        // Nothing declared and both ends duplex byte streams: hand the whole thing to
-        // tokio and stay out of the way.
+        // Nothing declared and both ends duplex byte streams: hand the whole
+        // thing to tokio and stay out of the way.
         //
         // Not while a meter is running: `copy_bidirectional` offers nowhere to
         // count from, and the split path below is where a read half can be
@@ -555,8 +555,8 @@ impl Relay {
                 (src_stream, sink_stream)
             };
 
-        // A chain on one path only still leaves the other on a plain copy: `pump`
-        // dispatches per direction.
+        // A chain on one path only still leaves the other on a plain copy:
+        // `pump` dispatches per direction.
         let (src_read, src_write) = src_stream.into_halves();
         let (sink_read, sink_write) = sink_stream.into_halves();
 
@@ -617,8 +617,9 @@ impl Relay {
     async fn run_once(&self, shutdown: Shutdown) -> anyhow::Result<()> {
         loop {
             let (src_conn, sink_conn) = if self.source.is_listen() && self.sink.is_listen() {
-                // This prevents clients connecting to the sink from needlessly being blocked on
-                // waiting for clients to connect to the source first
+                // This prevents clients connecting to the sink from needlessly
+                // being blocked on waiting for clients to connect to the source
+                // first
                 tokio::try_join!(
                     self.source.connect_shared(Direction::Source, self.buffer),
                     self.sink.connect_shared(Direction::Sink, self.buffer)
@@ -733,8 +734,9 @@ impl Relay {
                     let _permit = permit;
                     match this.handle_client(stream, &peer, peer_dir, shutdown).await {
                         Ok(()) => info!("closed cleanly"),
-                        // TODO: Reconsider keeping this error! instead of warn! and suppressing the
-                        // backtrace here. Or maybe make this more intelligent
+                        // TODO: Reconsider keeping this error! instead of warn!
+                        // and suppressing the backtrace here. Or maybe make
+                        // this more intelligent
                         Err(err) => error!(error = format!("{err:#}"), "terminated with error"),
                     }
                 }

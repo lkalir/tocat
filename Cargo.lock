@@ -4241,7 +4241,6 @@ dependencies = [
  "anyhow",
  "clap",
  "console-subscriber",
- "rcgen",
  "rustix",
  "serde",
  "serde_json",

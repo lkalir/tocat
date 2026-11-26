@@ -127,8 +127,8 @@ impl Multicast {
 
         if let Some(ttl) = self.multicast_ttl {
             if v6 {
-                // tokio has the v6 loop setter but not the hop limit, so this one goes through
-                // rustix, as the keepalive timers do.
+                // tokio has the v6 loop setter but not the hop limit, so this
+                // one goes through rustix, as the keepalive timers do.
                 rustix::net::sockopt::set_ipv6_multicast_hops(socket, ttl)?;
             } else {
                 socket.set_multicast_ttl_v4(ttl)?;
@@ -273,9 +273,10 @@ impl Udp {
     }
 
     pub(super) async fn connect(&self) -> anyhow::Result<Connection> {
-        // Resolve the peer first: the local socket has to be in the same address
-        // family, so a v6 peer needs a v6 wildcard. This is the same mismatch that
-        // makes a `localhost` listener unreachable, one layer down.
+        // Resolve the peer first: the local socket has to be in the same
+        // address family, so a v6 peer needs a v6 wildcard. This is the same
+        // mismatch that makes a `localhost` listener unreachable, one layer
+        // down.
         let peer = tokio::net::lookup_host(&self.addr)
             .await
             .with_context(|| format!("resolving {}", self.addr))?

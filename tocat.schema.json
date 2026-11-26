@@ -270,7 +270,13 @@
           "$ref": "#/$defs/endpoint-url"
         },
         {
+          "$ref": "#/$defs/chardev-endpoint"
+        },
+        {
           "$ref": "#/$defs/exec-endpoint"
+        },
+        {
+          "$ref": "#/$defs/fd-endpoint"
         },
         {
           "$ref": "#/$defs/file-endpoint"
@@ -348,6 +354,8 @@
         "unix-dgram:/dev/log",
         "unix-dgram-listen:/tmp/tocat.sock,unlink",
         "pipe:/tmp/events,create",
+        "chardev:/dev/rpmsg0,messages",
+        "fd:3,accepted",
         "stdio",
         "-"
       ]
@@ -1659,6 +1667,111 @@
         }
       }
     },
+    "chardev-endpoint": {
+      "title": "chardev",
+      "type": "object",
+      "description": "A character device that is not a terminal, open in both directions on one descriptor. A device you read or write in one direction is the file endpoint with device; a terminal or serial port is the tty endpoint, which applies line settings and puts back the ones it found.",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "path"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "chardev",
+            "char-device",
+            "character-device"
+          ],
+          "description": "Character device type tag, and its aliases."
+        },
+        "path": {
+          "type": "string",
+          "description": "Device node to open. Checked before it is opened: a path that is not a character device is refused rather than created, a block device is refused with the file endpoint named instead, and a terminal is refused with the tty endpoint named instead.",
+          "examples": [
+            "/dev/rpmsg0",
+            "/dev/hidraw0"
+          ]
+        },
+        "messages": {
+          "type": "boolean",
+          "default": false,
+          "description": "One read is one message and one write is one message, which makes this a datagram endpoint: boundaries survive the pipeline, a message longer than buffer-size is truncated rather than split, and a fusing layer is refused. Declared rather than detected, because stat reports a character device for a node that delivers messages and for one that delivers bytes alike. Aliases: message, datagram, dgram."
+        },
+        "access": {
+          "type": "string",
+          "default": "read-write",
+          "enum": [
+            "read-write",
+            "read",
+            "write"
+          ],
+          "description": "Which directions to open the device for, and therefore which roles it can take. A device opened read is a source, and using it as the sink is an error naming the path rather than a failed write. Contradicts messages, which has no one-way form. On the command line rw, r and w are accepted as well."
+        },
+        "layers": {
+          "type": "array",
+          "description": "Handshakes stacked over this transport, bottom first. Only over the byte shape: a layer under messages is refused before anything opens, since neither tls nor noise keeps boundaries.",
+          "items": {
+            "$ref": "#/$defs/layer"
+          }
+        },
+        "name": {
+          "type": "string",
+          "description": "Custom display name for the endpoint."
+        }
+      }
+    },
+    "fd-endpoint": {
+      "title": "fd",
+      "type": "object",
+      "description": "A descriptor this process did not open: a socket a supervisor accepted, a pipe a parent set up, a device a launcher opened. tocat duplicates it and works on the copy, so ending the relay never closes the caller's descriptor, and it restores O_NONBLOCK on the way out because that flag is shared with every other copy of the description.",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "number"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "fd",
+            "descriptor"
+          ],
+          "description": "Inherited descriptor type tag, and its alias."
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The descriptor number. What it turns out to be decides the shape: a stream socket is a duplex byte stream, a datagram or seqpacket socket carries messages, a pipe or character device takes the directions it was opened for, and a regular file or block device is one way at the offset it arrived with. A listening socket is refused, since accepting from one is a different endpoint.",
+          "examples": [
+            0,
+            3
+          ]
+        },
+        "messages": {
+          "type": "boolean",
+          "default": false,
+          "description": "One read is one message. Checked against the socket type rather than trusted, so declaring it on a stream socket and omitting it on a datagram socket are both errors at startup: reading a datagram socket as a byte stream would fuse every boundary it had, and nothing downstream could tell. On a character device there is nothing to check against and it is taken at its word. Aliases: message, datagram, dgram."
+        },
+        "accepted": {
+          "type": "boolean",
+          "default": false,
+          "description": "The descriptor is a connection somebody else accepted, so a layer over it answers a handshake rather than starting one. This is the only way to get the server side of tls without a listening transport underneath it, and it makes the layer's server-side options required in the same way tls-listen does. Aliases: accept, server."
+        },
+        "layers": {
+          "type": "array",
+          "description": "Handshakes stacked over this transport, bottom first. Only over the byte shape: a layer under messages is refused before anything opens. A client layer needs servername=, since an inherited descriptor carries no address to take a name from.",
+          "items": {
+            "$ref": "#/$defs/layer"
+          }
+        },
+        "name": {
+          "type": "string",
+          "description": "Custom display name for the endpoint."
+        }
+      }
+    },
     "file-endpoint": {
       "title": "file",
       "type": "object",
@@ -1700,7 +1813,7 @@
         "device": {
           "type": "boolean",
           "default": false,
-          "description": "Require the path to already exist and be a block or character device, and do not create it. Without this a wrong or unplugged device path becomes a regular file of that name when used as the sink. Contradicts create, truncate and append. A terminal is not this: use the tty endpoint, which is duplex and restores the settings it found."
+          "description": "Require the path to already exist and be a block or character device, and do not create it. Without this a wrong or unplugged device path becomes a regular file of that name when used as the sink. Contradicts create, truncate and append. A terminal is not this: use the tty endpoint, which is duplex and restores the settings it found. Nor is a character device you talk to in both directions or in whole messages: use the chardev endpoint."
         },
         "seek": {
           "description": "Start at this offset rather than at the beginning: reading from it as the source, writing to it as the sink. A plain byte count or a binary suffix ('512', '64k', '1MiB'). Contradicts append, where every write goes to the end. An offset into a block device that is not a multiple of its block size is warned about rather than refused.",

@@ -19,7 +19,9 @@ use tocat_api::{ByteSize, normalize};
 use crate::endpoint::{
     EndpointSpec, LayerSpec, Noise, Proxy, Socks, Tap, Tls, Transport, Tun, Ws,
     chan::Chan,
+    chardev::Chardev,
     exec::{Exec, System},
+    fd::Fd,
     file::File,
     layer::{proxy::split_target, ws::split_path},
     pipe::Pipe,
@@ -284,7 +286,11 @@ impl std::str::FromStr for EndpointSpec {
 
         let transport = match normalize(scheme).as_str() {
             "chan" | "channel" | "queue" => Chan::parse(body, opts).map(Transport::Chan),
+            "chardev" | "chardevice" | "characterdevice" => {
+                Chardev::parse(body, opts).map(Transport::Chardev)
+            }
             "exec" => Exec::parse(body, opts).map(Transport::Exec),
+            "fd" | "descriptor" => Fd::parse(body, opts).map(Transport::Fd),
             "file" | "open" => File::parse(body, opts).map(Transport::File),
             "pipe" | "fifo" => Pipe::parse(body, opts).map(Transport::Pipe),
             "proxy" | "proxyconnect" | "httpproxy" => {

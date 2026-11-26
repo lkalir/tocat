@@ -55,9 +55,9 @@ pub fn parse_plugin_spec(raw: &str) -> anyhow::Result<PluginSpec> {
             "as" => {
                 alias = value.as_str().map(str::to_string);
             }
-            // The key goes on as the user wrote it. Matching it against what the plugin declares is
-            // the plugin's own deserialization, which needs the original to recognize a
-            // `#[serde(alias)]`.
+            // The key goes on as the user wrote it. Matching it against what
+            // the plugin declares is the plugin's own deserialization, which
+            // needs the original to recognize a `#[serde(alias)]`.
             _ => {
                 config.insert(key.to_string(), value);
             }
