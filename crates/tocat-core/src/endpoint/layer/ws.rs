@@ -148,10 +148,6 @@ impl Ws {
 
         let wanted = self.path();
 
-        #[expect(
-            clippy::result_large_err,
-            reason = "tungstenite owns the signature, and we only pay this once per connection"
-        )]
         let check = |request: &Request, response: Response| {
             let asked = request.uri().path();
 
