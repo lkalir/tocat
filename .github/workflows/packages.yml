@@ -24,9 +24,15 @@ env:
   CARGO_INCREMENTAL: 0
 
 jobs:
+  # Each architecture builds natively, so the install tests below run the
+  # binaries for real rather than under emulation.
   build:
-    name: Build and install
-    runs-on: ubuntu-latest
+    name: Build and install (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env:
       MAINTAINER: ${{ vars.PACKAGE_MAINTAINER || (inputs.tag == '' && 'tocat test build <noreply@invalid>' || '') }}
@@ -47,8 +53,8 @@ jobs:
       - name: Restore and save the Nix store
         uses: nix-community/cache-nix-action@v7
         with:
-          primary-key: nix-package-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
-          restore-prefixes-first-match: nix-package-${{ runner.os }}-
+          primary-key: nix-package-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          restore-prefixes-first-match: nix-package-${{ runner.os }}-${{ runner.arch }}-
           gc-max-store-size-linux: 5G
           purge: false
 
@@ -68,27 +74,71 @@ jobs:
         working-directory: target/packages
         run: sha256sum -c -- SHA256SUMS *.sha256
 
+      # Each distribution installs tocat, swaps it for tocat-nowasm, and swaps
+      # back, which tests conflicts and replaces in both directions. The `if`
+      # lines are failures: a negated command never trips `sh -e`.
       - name: Install on Debian
-        run: >-
-          docker run --rm -v "$PWD/target/packages:/p:ro" debian:stable-slim
-          sh -euc 'apt-get install -y -qq /p/*.deb && tocat --version'
+        run: |
+          docker run --rm -v "$PWD/target/packages:/p:ro" debian:stable-slim sh -euc '
+            apt-get install -y -qq /p/tocat_[0-9]*.deb
+            tocat --version
+            apt-get install -y -qq /p/tocat-nowasm_[0-9]*.deb
+            if dpkg -s tocat >/dev/null 2>&1; then exit 1; fi
+            if tocat --list-plugins | grep -q "^wasm"; then exit 1; fi
+            apt-get install -y -qq /p/tocat_[0-9]*.deb
+            if dpkg -s tocat-nowasm >/dev/null 2>&1; then exit 1; fi
+            tocat --list-plugins | grep -q "^wasm"
+          '
 
       - name: Install on Fedora
         if: ${{ !cancelled() }}
-        run: >-
-          docker run --rm -v "$PWD/target/packages:/p:ro" fedora:latest
-          sh -euc 'dnf install -y -q --nogpgcheck /p/*.rpm && tocat --version'
+        run: |
+          docker run --rm -v "$PWD/target/packages:/p:ro" fedora:latest sh -euc '
+            dnf install -y -q --nogpgcheck /p/tocat-[0-9]*.rpm
+            tocat --version
+            dnf install -y -q --nogpgcheck --allowerasing /p/tocat-nowasm-[0-9]*.rpm
+            if rpm -q tocat >/dev/null; then exit 1; fi
+            if tocat --list-plugins | grep -q "^wasm"; then exit 1; fi
+            dnf install -y -q --nogpgcheck --allowerasing /p/tocat-[0-9]*.rpm
+            if rpm -q tocat-nowasm >/dev/null; then exit 1; fi
+            tocat --list-plugins | grep -q "^wasm"
+          '
 
+      # apk keeps a package installed by name until it is removed by name, so
+      # swapping on Alpine is a del and an add rather than one add.
       - name: Install on Alpine
         if: ${{ !cancelled() }}
-        run: >-
-          docker run --rm -v "$PWD/target/packages:/p:ro" alpine:latest
-          sh -euc 'apk add --allow-untrusted --no-network /p/*.apk && tocat --version'
+        run: |
+          docker run --rm -v "$PWD/target/packages:/p:ro" alpine:latest sh -euc '
+            apk add -q --allow-untrusted --no-network /p/tocat_[0-9]*.apk
+            tocat --version
+            apk del -q tocat
+            apk add -q --allow-untrusted --no-network /p/tocat-nowasm_[0-9]*.apk
+            if tocat --list-plugins | grep -q "^wasm"; then exit 1; fi
+            apk del -q tocat-nowasm
+            apk add -q --allow-untrusted --no-network /p/tocat_[0-9]*.apk
+            tocat --list-plugins | grep -q "^wasm"
+          '
+
+      # The archives are for machines without a package manager to hand, so
+      # each image extracts them with nothing but what it ships with.
+      - name: Extract the archives
+        if: ${{ !cancelled() }}
+        run: |
+          for image in debian:stable-slim fedora:latest alpine:latest; do
+            docker run --rm -v "$PWD/target/packages:/p:ro" "$image" sh -euc '
+              cd /tmp
+              for archive in /p/*.tar.gz; do tar -xzf "$archive"; done
+              tocat-[0-9]*/tocat --version
+              tocat-[0-9]*/tocat --list-plugins | grep -q "^wasm"
+              if tocat-nowasm-*/tocat --list-plugins | grep -q "^wasm"; then exit 1; fi
+            '
+          done
 
       - name: Upload packages
         uses: actions/upload-artifact@v7
         with:
-          name: packages
+          name: packages-${{ runner.arch }}
           path: target/packages
           if-no-files-found: error
           retention-days: 7
@@ -105,8 +155,18 @@ jobs:
       - name: Download packages
         uses: actions/download-artifact@v8
         with:
-          name: packages
+          pattern: packages-*
+          merge-multiple: true
           path: packages
+
+      # Each architecture wrote a SHA256SUMS for its own files, and merging
+      # kept only one of them, so the release's list is rebuilt from the
+      # per-file checksums, which do not collide.
+      - name: Combine checksums
+        working-directory: packages
+        run: |
+          cat -- *.sha256 >SHA256SUMS
+          sha256sum -c -- SHA256SUMS
 
       - name: Upload to the release
         env:

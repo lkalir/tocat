@@ -35,11 +35,24 @@
             "rustfmt"
             "llvm-tools"
           ];
-          targets = [
-            "x86_64-unknown-linux-musl"
-            "wasm32-unknown-unknown"
-          ];
+          targets = [ "wasm32-unknown-unknown" ] ++ pkgs.lib.optional (musl != null) musl.target;
         };
+
+        # The static target scripts/package.sh builds for. It is the host's own
+        # architecture, because releases build natively on each, so a system
+        # gets only the musl std and C compiler it can use.
+        musl =
+          {
+            x86_64-linux = {
+              target = "x86_64-unknown-linux-musl";
+              cc = pkgs.pkgsCross.musl64.stdenv.cc;
+            };
+            aarch64-linux = {
+              target = "aarch64-unknown-linux-musl";
+              cc = pkgs.pkgsCross.aarch64-multiplatform-musl.stdenv.cc;
+            };
+          }
+          .${system} or null;
 
         # Secondary toolchain: Nightly
         rustNightly = pkgs.rust-bin.selectLatestNightlyWith (
@@ -137,20 +150,21 @@
           ]
           ++ lib.optionals stdenv.hostPlatform.isDarwin [ libiconv ];
 
-        # A musl C toolchain for the static x86_64-unknown-linux-musl build that
-        # scripts/package.sh packages. The C in aws-lc-sys and zstd-sys has to
-        # be compiled against musl headers, which the default gcc does not have.
-        muslEnv =
+        # The musl C toolchain for that target, in the variables cargo and the cc
+        # crate read. The C in aws-lc-sys and zstd-sys has to be compiled
+        # against musl headers, which the default gcc does not have.
+        muslEnv = pkgs.lib.optionalAttrs (musl != null) (
           let
-            cc = pkgs.pkgsCross.musl64.stdenv.cc;
-            prefix = "${cc}/bin/${cc.targetPrefix}";
+            prefix = "${musl.cc}/bin/${musl.cc.targetPrefix}";
+            var = builtins.replaceStrings [ "-" ] [ "_" ] musl.target;
           in
-          pkgs.lib.optionalAttrs (system == "x86_64-linux") {
-            CC_x86_64_unknown_linux_musl = "${prefix}cc";
-            CXX_x86_64_unknown_linux_musl = "${prefix}c++";
-            AR_x86_64_unknown_linux_musl = "${prefix}ar";
-            CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER = "${prefix}cc";
-          };
+          {
+            "CC_${var}" = "${prefix}cc";
+            "CXX_${var}" = "${prefix}c++";
+            "AR_${var}" = "${prefix}ar";
+            "CARGO_TARGET_${pkgs.lib.toUpper var}_LINKER" = "${prefix}cc";
+          }
+        );
 
         checkTools = with pkgs; [
           cargo-nextest

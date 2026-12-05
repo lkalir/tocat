@@ -11,8 +11,14 @@ description: |-
   A socat-inspired relay with a config file and a plugin pipeline.
   Built statically against musl with every plugin compiled in.
 
+# tocat-nowasm installs the same files, so installing either removes the other.
+conflicts:
+  - tocat-nowasm
+replaces:
+  - tocat-nowasm
+
 contents:
-  - src: target/x86_64-unknown-linux-musl/dist/tocat
+  - src: target/packaging/stage/tocat/tocat
     dst: /usr/bin/tocat
     file_info:
       mode: 0755

@@ -20,12 +20,47 @@ A Nix flake is provided. `nix develop` gives the toolchain, the cargo tooling,
 (`socat`, `websocat`, `netcat`, `tcpdump`, `pv`, `hyperfine`, `tokio-console`).
 `nix build` builds the binary.
 
-## Distribution packages
+## Release downloads
 
-Each release of `tocat` on GitHub carries `.deb`, `.rpm` and `.apk` packages for
-x86_64 Linux. `SHA256SUMS` lists the checksum of every package, and each package
-also has its own `.sha256` beside it. Check a download against either before
-installing:
+Each release of `tocat` on GitHub carries builds for x86_64 and aarch64 Linux,
+in two variants:
+
+| Variant        | Plugins                           | Binary size |
+| -------------- | --------------------------------- | ----------- |
+| `tocat`        | All of them                       | about 30 MB |
+| `tocat-nowasm` | All but [`wasm`](plugins/wasm.md) | about 15 MB |
+
+Leaving out `wasm` drops the WebAssembly runtime, which is half the binary.
+Choose `tocat-nowasm` when you do not load guests. `tocat --list-plugins` shows
+what an installed binary has.
+
+Both variants are linked statically against musl, so the same download runs on
+any Linux distribution of that architecture, glibc or musl, and depends on
+nothing. Each comes as:
+
+- **A `.deb`, `.rpm` or `.apk` package.** It installs `/usr/bin/tocat` and the
+  config schema as `/usr/share/tocat/tocat.schema.json`.
+- **A `.tar.gz` archive** such as
+  `tocat-0.3.0-x86_64-unknown-linux-musl.tar.gz`. It holds one directory with
+  the `tocat` binary, the schema, the README and both licences, and needs only
+  `tar` and `gzip` to unpack.
+
+The packages are unsigned, so the package manager has to be told to accept them:
+
+```console
+$ apt install ./tocat_0.3.0_amd64.deb
+$ dnf install --nogpgcheck ./tocat-0.3.0-1.x86_64.rpm
+$ apk add --allow-untrusted ./tocat_0.3.0_x86_64.apk
+```
+
+The two variants install the same files, so they cannot both be installed.
+Installing one with `apt` or `dnf` (with `--allowerasing`) removes the other.
+`apk` wants the installed one removed first, with `apk del tocat` or
+`apk del tocat-nowasm`. `tocat-nowasm` satisfies anything that depends on
+`tocat`.
+
+`SHA256SUMS` lists the checksum of every download, and each download also has
+its own `.sha256` beside it. Check a download against either before installing:
 
 ```console
 $ sha256sum -c --ignore-missing SHA256SUMS
@@ -34,25 +69,20 @@ $ sha256sum -c tocat_0.3.0_amd64.deb.sha256
 tocat_0.3.0_amd64.deb: OK
 ```
 
-To build them yourself, `just package` builds `.deb`, `.rpm` and `.apk` packages
-of `tocat` into `target/packages`, for x86_64 Linux. It needs the dev shell,
-which provides `nfpm` and the musl C compiler the static build links with.
+### Building them yourself
+
+`just package` builds every package and archive above for the architecture of
+the machine it runs on, into `target/packages`, with the same checksum files. It
+needs the dev shell, which provides `nfpm` and the musl C compiler that the
+static build links with.
 
 ```console
 $ nix develop --command just package
-# Only some formats
-$ FORMATS="deb rpm" nix develop --command just package
+# Only some formats: deb, rpm, apk, tar
+$ FORMATS="deb tar" nix develop --command just package
 ```
 
-The package installs `/usr/bin/tocat` and the config schema as
-`/usr/share/tocat/tocat.schema.json`. The binary is linked statically against
-musl with every plugin compiled in, so the same package installs on glibc and
-musl distributions alike and depends on nothing. The packages are unsigned:
-install them with `apt install ./tocat_*.deb`,
-`dnf install --nogpgcheck ./tocat-*.rpm` or
-`apk add --allow-untrusted ./tocat_*.apk`. The maintainer field comes from
-`git config` unless `MAINTAINER` is set. A local build writes the same checksum
-files next to the packages.
+The maintainer field comes from `git config` unless `MAINTAINER` is set.
 
 ## Choosing plugins
 
