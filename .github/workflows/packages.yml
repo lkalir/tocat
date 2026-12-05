@@ -1,0 +1,115 @@
+name: Packages
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag to build at and upload to
+        type: string
+        required: true
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/packages.yml
+      - packaging/**
+      - scripts/package.sh
+      - flake.nix
+      - flake.lock
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  build:
+    name: Build and install
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      MAINTAINER: ${{ vars.PACKAGE_MAINTAINER || (inputs.tag == '' && 'tocat test build <noreply@invalid>' || '') }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: nixbuild/nix-quick-install-action@v35
+        with:
+          nix_conf: |
+            keep-env-derivations = true
+            keep-outputs = true
+
+      - name: Restore and save the Nix store
+        uses: nix-community/cache-nix-action@v7
+        with:
+          primary-key: nix-package-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          restore-prefixes-first-match: nix-package-${{ runner.os }}-
+          gc-max-store-size-linux: 5G
+          purge: false
+
+      - name: Build the packaging shell
+        run: nix develop .#package --command true
+
+      - name: Cache Cargo registry and target directory
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ hashFiles('flake.lock') }}
+          cache-on-failure: true
+
+      - name: Build packages
+        run: nix develop .#package --command ./scripts/package.sh
+
+      - name: Verify checksums
+        working-directory: target/packages
+        run: sha256sum -c -- SHA256SUMS *.sha256
+
+      - name: Install on Debian
+        run: >-
+          docker run --rm -v "$PWD/target/packages:/p:ro" debian:stable-slim
+          sh -euc 'apt-get install -y -qq /p/*.deb && tocat --version'
+
+      - name: Install on Fedora
+        if: ${{ !cancelled() }}
+        run: >-
+          docker run --rm -v "$PWD/target/packages:/p:ro" fedora:latest
+          sh -euc 'dnf install -y -q --nogpgcheck /p/*.rpm && tocat --version'
+
+      - name: Install on Alpine
+        if: ${{ !cancelled() }}
+        run: >-
+          docker run --rm -v "$PWD/target/packages:/p:ro" alpine:latest
+          sh -euc 'apk add --allow-untrusted --no-network /p/*.apk && tocat --version'
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: target/packages
+          if-no-files-found: error
+          retention-days: 7
+
+  upload:
+    name: Attach to release
+    needs: build
+    if: ${{ inputs.tag != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: packages
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" packages/* --repo "$GITHUB_REPOSITORY" --clobber

@@ -1,0 +1,41 @@
+name: tocat
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: net
+priority: optional
+maintainer: ${MAINTAINER}
+homepage: https://github.com/lkalir/tocat
+license: MIT OR Apache-2.0
+description: |-
+  A socat-inspired relay with a config file and a plugin pipeline.
+  Built statically against musl with every plugin compiled in.
+
+contents:
+  - src: target/x86_64-unknown-linux-musl/dist/tocat
+    dst: /usr/bin/tocat
+    file_info:
+      mode: 0755
+  - src: tocat.schema.json
+    dst: /usr/share/tocat/tocat.schema.json
+  - src: crates/tocat-cli/README.md
+    dst: /usr/share/doc/tocat/README.md
+  # Debian keeps licence text under doc, the others under licenses.
+  - src: LICENSE-MIT
+    dst: /usr/share/doc/tocat/LICENSE-MIT
+    packager: deb
+  - src: LICENSE-APACHE
+    dst: /usr/share/doc/tocat/LICENSE-APACHE
+    packager: deb
+  - src: LICENSE-MIT
+    dst: /usr/share/licenses/tocat/LICENSE-MIT
+    packager: rpm
+  - src: LICENSE-APACHE
+    dst: /usr/share/licenses/tocat/LICENSE-APACHE
+    packager: rpm
+  - src: LICENSE-MIT
+    dst: /usr/share/licenses/tocat/LICENSE-MIT
+    packager: apk
+  - src: LICENSE-APACHE
+    dst: /usr/share/licenses/tocat/LICENSE-APACHE
+    packager: apk

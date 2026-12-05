@@ -12,3 +12,6 @@ fmt:
 
 clippy:
     cargo-nightly clippy --workspace --all-targets --all-features
+
+package:
+    ./scripts/package.sh

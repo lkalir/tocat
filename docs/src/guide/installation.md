@@ -20,6 +20,40 @@ A Nix flake is provided. `nix develop` gives the toolchain, the cargo tooling,
 (`socat`, `websocat`, `netcat`, `tcpdump`, `pv`, `hyperfine`, `tokio-console`).
 `nix build` builds the binary.
 
+## Distribution packages
+
+Each release of `tocat` on GitHub carries `.deb`, `.rpm` and `.apk` packages for
+x86_64 Linux. `SHA256SUMS` lists the checksum of every package, and each package
+also has its own `.sha256` beside it. Check a download against either before
+installing:
+
+```console
+$ sha256sum -c --ignore-missing SHA256SUMS
+tocat_0.3.0_amd64.deb: OK
+$ sha256sum -c tocat_0.3.0_amd64.deb.sha256
+tocat_0.3.0_amd64.deb: OK
+```
+
+To build them yourself, `just package` builds `.deb`, `.rpm` and `.apk` packages
+of `tocat` into `target/packages`, for x86_64 Linux. It needs the dev shell,
+which provides `nfpm` and the musl C compiler the static build links with.
+
+```console
+$ nix develop --command just package
+# Only some formats
+$ FORMATS="deb rpm" nix develop --command just package
+```
+
+The package installs `/usr/bin/tocat` and the config schema as
+`/usr/share/tocat/tocat.schema.json`. The binary is linked statically against
+musl with every plugin compiled in, so the same package installs on glibc and
+musl distributions alike and depends on nothing. The packages are unsigned:
+install them with `apt install ./tocat_*.deb`,
+`dnf install --nogpgcheck ./tocat-*.rpm` or
+`apk add --allow-untrusted ./tocat_*.apk`. The maintainer field comes from
+`git config` unless `MAINTAINER` is set. A local build writes the same checksum
+files next to the packages.
+
 ## Choosing plugins
 
 Plugins are cargo features of the `tocat` crate. The default feature

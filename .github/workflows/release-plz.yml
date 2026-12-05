@@ -18,6 +18,8 @@ jobs:
     permissions:
       contents: write
       id-token: write
+    outputs:
+      tocat-tag: ${{ steps.tocat-tag.outputs.tag }}
     steps:
       - &checkout
         name: Checkout repository
@@ -26,15 +28,45 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
           token: ${{ secrets.RELEASE_PLZ_TOKEN }}
+      - &install-nix
+        name: Install Nix
+        uses: nixbuild/nix-quick-install-action@v35
+      - &restore-nix
+        name: Restore the Nix store
+        uses: nix-community/cache-nix-action/restore@v7
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
       - &install-rust
-        name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        name: Put the flake's Rust toolchain on PATH
+        run: |
+          # shellcheck disable=SC2016
+          nix develop .#ci --command bash -c 'dirname "$(command -v cargo)" >> "$GITHUB_PATH"'
       - name: Run release-plz
+        id: release-plz
         uses: release-plz/action@v0.5
         with:
           command: release
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN }}
+      - name: Find the tocat release
+        id: tocat-tag
+        if: ${{ steps.release-plz.outputs.releases_created == 'true' }}
+        env:
+          RELEASES: ${{ steps.release-plz.outputs.releases }}
+        run: |
+          tag=$(jq -r '.[] | select(.package_name == "tocat") | .tag' <<<"$RELEASES")
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+
+  packages:
+    name: Packages
+    needs: release-plz-release
+    if: ${{ needs.release-plz-release.outputs.tocat-tag != '' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/packages.yml
+    with:
+      tag: ${{ needs.release-plz-release.outputs.tocat-tag }}
 
   release-plz-pr:
     name: Release-plz PR
@@ -48,6 +80,8 @@ jobs:
       cancel-in-progress: false
     steps:
       - *checkout
+      - *install-nix
+      - *restore-nix
       - *install-rust
       - name: Run release-plz
         uses: release-plz/action@v0.5

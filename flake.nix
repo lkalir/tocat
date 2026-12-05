@@ -137,6 +137,21 @@
           ]
           ++ lib.optionals stdenv.hostPlatform.isDarwin [ libiconv ];
 
+        # A musl C toolchain for the static x86_64-unknown-linux-musl build that
+        # scripts/package.sh packages. The C in aws-lc-sys and zstd-sys has to
+        # be compiled against musl headers, which the default gcc does not have.
+        muslEnv =
+          let
+            cc = pkgs.pkgsCross.musl64.stdenv.cc;
+            prefix = "${cc}/bin/${cc.targetPrefix}";
+          in
+          pkgs.lib.optionalAttrs (system == "x86_64-linux") {
+            CC_x86_64_unknown_linux_musl = "${prefix}cc";
+            CXX_x86_64_unknown_linux_musl = "${prefix}c++";
+            AR_x86_64_unknown_linux_musl = "${prefix}ar";
+            CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER = "${prefix}cc";
+          };
+
         checkTools = with pkgs; [
           cargo-nextest
           cargo-deny
@@ -167,6 +182,15 @@
           microsocks
 
           tombi
+          nfpm
+          # Inspecting what nfpm built. dpkg-deb -I/-c for a .deb. rpm -qip/-qlp
+          # for a .rpm, with --dbpath pointed anywhere writable on a host with
+          # no /var/lib/rpm. nfpm writes v2 .apk files, which apk 3 can unpack
+          # with `apk extract --allow-untrusted` but not query; tar reads
+          # .PKGINFO out of one directly.
+          dpkg
+          rpm
+          apk-tools
           pv
           hyperfine
           binaryen
@@ -212,15 +236,25 @@
             rustNightlyWrapped
           ];
           packages = checkTools ++ devTools;
-          extraEnv.shellHook = ''
-            git config --local core.hooksPath .githooks
-          '';
+          extraEnv = muslEnv // {
+            shellHook = ''
+              git config --local core.hooksPath .githooks
+            '';
+          };
         };
 
         devShells.ci = mkProjectShell {
           rustPackages = [ rustToolchain ];
           packages = checkTools;
           extraEnv.RUSTFMT = "${nightlyRustfmt}/bin/rustfmt";
+        };
+
+        # What scripts/package.sh needs and nothing else, so CI does not fetch
+        # a musl cross gcc for the check job or the check tools for packaging.
+        devShells.package = mkProjectShell {
+          rustPackages = [ rustToolchain ];
+          packages = [ pkgs.nfpm ];
+          extraEnv = muslEnv;
         };
 
         packages.default = self.packages.${system}.tocat;

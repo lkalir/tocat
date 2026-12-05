@@ -47,3 +47,8 @@ default-features = false
 inherits = "dev"
 opt-level = 1
 debug = "line-tables-only"
+
+# What scripts/package.sh ships: release, without the symbol table.
+[profile.dist]
+inherits = "release"
+strip = "symbols"
