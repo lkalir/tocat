@@ -135,7 +135,7 @@
             llvmPackages.lld
             gnumake
           ]
-          ++ lib.optionals stdenv.isDarwin [ libiconv ];
+          ++ lib.optionals stdenv.hostPlatform.isDarwin [ libiconv ];
 
         checkTools = with pkgs; [
           cargo-nextest

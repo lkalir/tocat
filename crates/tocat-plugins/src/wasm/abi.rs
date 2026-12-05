@@ -200,7 +200,9 @@ pub fn slice(memory: &[u8], ptr: u32, len: u32) -> Result<&[u8]> {
 pub fn bounds(memory: &[u8], span: Span, limit: u32) -> Result<Vec<usize>> {
     let raw = slice(memory, span.ptr, span.len.saturating_mul(4))?;
 
-    raw.chunks_exact(4)
+    raw.as_chunks::<4>()
+        .0
+        .iter()
         .map(|bytes| {
             let offset = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
 

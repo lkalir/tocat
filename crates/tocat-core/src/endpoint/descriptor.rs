@@ -178,7 +178,8 @@ pub(super) struct Stream(AsyncFd<OwnedFd>);
 
 impl Stream {
     pub(super) fn new(fd: OwnedFd) -> io::Result<Self> {
-        Ok(Self(AsyncFd::new(fd)?))
+        // SAFETY: fd is an open, valid fd that the Stream now owns
+        Ok(Self(unsafe { AsyncFd::register(fd)? }))
     }
 }
 
@@ -263,7 +264,8 @@ pub(super) struct Messages {
 impl Messages {
     pub(super) fn new(fd: OwnedFd, ends: bool) -> io::Result<Self> {
         Ok(Self {
-            fd: AsyncFd::new(fd)?,
+            // SAFETY: fd is an open, valid fd that Messages now owns
+            fd: unsafe { AsyncFd::register(fd)? },
             ends,
         })
     }
